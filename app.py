@@ -16,12 +16,14 @@ from glob import glob
 import subprocess
 
 from html.parser import HTMLParser
+from urllib.error import HTTPError
 from urllib.request import urlopen
 import tarfile
 import shutil
 import locale
 import codecs
-import feedparser
+import threading
+import time
 
 import inspect
 import qrcode
@@ -30,6 +32,22 @@ import qrcode
 __ROOT__ = os.path.abspath( ".")
 tmpdir = os.path.join(__ROOT__, 'tmp')
 __DEBUG__ = False
+
+# arXiv requests are paced locally. Do not run multiple copies of this script
+# concurrently; this limiter cannot coordinate requests across processes/machines.
+_ARXIV_MIN_INTERVAL = max(3.1, float(os.environ.get("ARXIV_MIN_REQUEST_INTERVAL", "5")))
+_arxiv_request_lock = threading.Lock()
+_arxiv_last_request = 0.0
+
+def arxiv_urlopen(url, *args, **kwargs):
+    global _arxiv_last_request
+    with _arxiv_request_lock:
+        now = time.monotonic()
+        wait = _ARXIV_MIN_INTERVAL - (now - _arxiv_last_request)
+        if wait > 0:
+            time.sleep(wait)
+        _arxiv_last_request = time.monotonic()
+        return urlopen(url, *args, **kwargs)
 
 iteritems = operator.methodcaller("items")
 itervalues = operator.methodcaller("values")
@@ -1309,8 +1327,10 @@ class ArXivPaper(object):
     def retrieve_document_source(self, directory, autoselect=True) -> DocumentSource | None:
         where = ArXivPaper.source.format(identifier=self.identifier.split(":")[-1])
         try:
-            tar = tarfile.open(mode="r|gz", fileobj=urlopen(where))
-        except Exception as error:
+            tar = tarfile.open(mode="r|gz", fileobj=arxiv_urlopen(where))
+        except HTTPError as error:
+            if error.code == 403:
+                raise
             print("PDF only?")
             return None
 
@@ -1346,7 +1366,7 @@ class ArXivPaper(object):
 
     def get_abstract(self):
         where = "https://export.arxiv.org/api/query?id_list={}".format(self.identifier.split(":")[-1])
-        with urlopen(where) as resp:
+        with arxiv_urlopen(where) as resp:
             the_xml = resp.read().decode("utf-8")
         doc = ET.fromstring(the_xml)
         assert doc.tag == '{http://www.w3.org/2005/Atom}feed', where
@@ -1407,7 +1427,7 @@ def get_new_papers(skip_replacements=True, appearedon=None):
         list of ArXivPaper objects
     """
     where = "https://rss.arxiv.org/atom/astro-ph"
-    with urlopen(where) as resp:
+    with arxiv_urlopen(where) as resp:
         the_xml = resp.read().decode("utf-8")
     doc = ET.fromstring(the_xml)
     assert doc.tag == '{http://www.w3.org/2005/Atom}feed', doc.tag
@@ -1521,7 +1541,7 @@ def get_catchup_papers(since=None, skip_replacements=False, appearedon=None, cat
 
     """
     try:
-        html = urlopen(url).read().decode("utf-8")
+        html = arxiv_urlopen(url).read().decode("utf-8")
     except Exception as e:
         raise RuntimeError("Failed to fetch arXiv catup-up page: {e}")
 
