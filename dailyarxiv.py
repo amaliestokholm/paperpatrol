@@ -5,13 +5,15 @@ It can also generate wordpress blog posts for specific papers.
 """
 
 import argparse
-import numpy as np
+from pathlib import Path
+
 import arxivposts
 import paperpatrol
 
-groups_with_blogposts = [
+blog_workplaces = [
     "sac",
 ]
+project_dir = Path(__file__).resolve().parent
 
 
 def parse_arguments():
@@ -25,7 +27,7 @@ def parse_arguments():
         "-p",
         "--place",
         default="birmingham",
-        help="Institution key (default: birmingham)",
+        help="Institution key",
     )
     return parser.parse_args()
 
@@ -42,6 +44,17 @@ def run_paperpatrol(place, date, since=None, identifier=None):
     )
 
 
+def load_group_names(group_file):
+    # Read group member surnames, ignoring blank lines and comments.
+    names = set()
+    with open(group_file, encoding="utf-8") as source:
+        for line in source:
+            line = line.strip()
+            if line and not line.startswith("#"):
+                names.update(line.replace(",", "").split())
+    return names
+
+
 def add_blogposts(non_issues, research_group_file="isimbagroup.txt"):
     if not non_issues:
         print("\nNo papers today.")
@@ -49,31 +62,42 @@ def add_blogposts(non_issues, research_group_file="isimbagroup.txt"):
 
     print("\nScience! Print the papers and show the world!")
     try:
-        research_group = np.loadtxt(research_group_file, dtype=str)
+        research_group = load_group_names(research_group_file)
     except Exception as e:
         print(f"Could not read {research_group_file}: {e}")
         return
 
-    for pid, author in non_issues:
-        for name in author.replace(",", "").split():
-            if name in research_group:
-                print(f"{author} is in paper {pid}")
-                arxivposts.main(pid)
+    for paper_id, author_text in non_issues:
+        if not any(
+            surname in research_group
+            for surname in author_text.replace(",", "").split()
+        ):
+            continue
+        print(f"{author_text} is in paper {paper_id}")
+        try:
+            arxivposts.main(paper_id)
+        except Exception as error:
+            print(f"Could not create blog post for {paper_id}: {error}")
 
 
-def main():
-    args = parse_arguments()
-    non_issues = run_paperpatrol(
-        place=args.place.lower(),
+def main(argv=None):
+    args = parse_arguments(argv)
+    place = args.place.lower()
+    successful_papers = run_paperpatrol(
+        place=place,
         date=args.date,
         since=args.since,
         identifier=args.identifier,
     )
 
-    if args.place.lower() in groups_with_blogposts:
-        add_blogposts(non_issues)
+    if place in BLOG_WORKPLACES:
+        add_blogposts(successful_papers)
     else:
-        print(f"\nDone for {args.place.capitalize()} — {len(non_issues)} papers found.")
+        print(
+            f"\\nDone for {place.capitalize()} — "
+            f"{len(successful_papers)} papers found."
+        )
+    return successful_papers
 
 
 if __name__ == "__main__":
