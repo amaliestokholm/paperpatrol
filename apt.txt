@@ -9,4 +9,3 @@ texlive-fonts-extra
 texlive-font-utils
 dvipng
 ghostscript
-vim

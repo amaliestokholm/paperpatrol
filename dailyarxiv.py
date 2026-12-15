@@ -1,5 +1,5 @@
 """
-This is script with commandline commands.
+dailyarxiv is script handling commandline commands.
 This generates the daily one-page summaries.
 It can also generate wordpress blog posts for specific papers.
 """
