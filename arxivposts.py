@@ -1,75 +1,85 @@
 """
 This script writes a html blog post about a specific paper, written for isimba.dk
 """
+
 import argparse
+from pathlib import Path
 import re
+from app import arxiv_urlopen
+
 from requests_html import HTMLSession
 
-session = HTMLSession()
-
-parser = argparse.ArgumentParser()
-parser.add_argument("arxivid")
+PROJECT_DIR = Path(__file__).resolve().parent
+BLOGPOST_DIR = PROJECT_DIR / "blogposts"
 
 
-def main(arxivid):
-    arxivlink = "https://arxiv.org/abs/" + arxivid
-    r = session.get(arxivlink)
+def _replace_math_delimiters(text):
+    # Convert paired dollar math markers to the delimiters used by the blog.
+    parts = text.split("$")
+    if len(parts) == 1:
+        return text
+
+    converted = []
+    for index, part in enumerate(parts):
+        if index == 0:
+            converted.append(part)
+        elif index % 2:
+            converted.append(r"\([mathjax]" + part)
+        else:
+            converted.append(r"\)" + part)
+    if len(parts) % 2 == 0:
+        # Unmatched final opening marker: retain it rather than inventing a close.
+        converted[-1] += "$"
+    return "".join(converted)
+
+
+def main(arxivid, output_dir=None):
+    # Fetch an arXiv abstravct page and write a blog post HTML draft.
+    arxivlink = "https://arxiv.org/abs/" + str(arxivid)
+
+    with arxiv_urlopen(arxivlink) as response:
+        html_text = response.read().decode("utf-8", errors="replace")
 
     # arxiv.org pages start with XML encoding declaration,
     # and requests_html does not like that. Remove the encoding declaration.
-    r.html.html = re.sub(r"^<\?xml.*?\?>", "", r.html.html)
+    html_text = re.sub(r"^<\?xml.*?\?>", "", html_text)
+    page = HTML(html=html_text, url=arxivlink)
 
-    # Now find your page, find the value you want to extract, inspect element
-    # and copy selector and insert it in the string.
-    titles = r.html.find("#abs > h1")
-    (titles,) = titles
-    title = titles.text.replace("Title:", "")
+    title_nodes = page.find("#abs > h1")
+    if not title_nodes:
+        raise ValueError(f"Could not find the title on {arxivlink}")
+    title = title_nodes[0].text.replace("Title:", "").strip()
 
-    # This finds the href blocks instantly
-    # TODO: Map name in dictionary, so the right childs are read
-    datadict = {}
-    for tr in r.html.find("#abs > div.metatable > table > tr"):
-        key, data = tr.find("td")
-        datadict[key.text] = data
+    metadata = {}
+    for row in page.find("#abs > div.metatable > table > tr"):
+        cells = row.find("td")
+        if len(cells) >= 2:
+            metadata[cells[0].text.strip()] = cells[1].text.strip()
 
-    try:
-        pub = datadict["Comments:"].text
-    except KeyError:
-        pub = ""
-    try:
-        doi = datadict["DOI:"].text
-        doi = "https://dx.doi.org/" + doi
-    except:
-        doi = arxivlink
+    pub = metadata.get("Comments:", "")
+    doi_value = metadata.get("DOI:")
+    doi = "https://dx.doi.org/" + doi_value if doi_value else arxivlink
 
-    (abstracts,) = r.html.find("#abs > blockquote")
-    abstract = abstracts.text.replace("Abstract: ", "")
-
+    abstract_nodes = page.find("#abs > blockquote")
+    if not abstract_nodes:
+        raise ValueError(f"Could not find the abstract on {arxivlink}")
+    abstract = abstract_nodes[0].text.replace("Abstract: ", "", 1)
     # Fix in-line math with MathJax by replacing $ with \(\).
-    c = abstract.count("$")
-    # assert c % 2 == 0
+    abstract = _replace_math_delimiters(abstract)
 
-    # Replace every other occurance with the opposite parantheses
-    # https://stackoverflow.com/questions/46705546/python-replace-every-nth-occurrence-of-string
-    def nth_repl_all(s, sub, repl, nth):
-        find = s.find(sub)
-        # loop util we find no match
-        i = 1
-        while find != -1:
-            # if i  is equal to nth we found nth matches so replace
-            if i == nth:
-                s = s[:find] + repl + s[find + len(sub) :]
-                i = 0
-            # find + len(sub) + 1 means we start after the last match
-            find = s.find(sub, find + len(sub) + 1)
-            i += 1
-        return s
+    author_nodes = page.find("#abs > div.authors")
+    if not author_nodes:
+        raise ValueError(f"Could not find the author list on {arxivlink}")
+    author_links = author_nodes[0].find("a")
+    authors = ", ".join(
+        '<a href="https://arxiv.org{href}">{name}</a>'.format(
+            href="".join(author.attrs.get("href", "").split()),
+            name=author.text.replace(",", ""),
+        )
+        for author in author_links
+    )
 
-    abstract = nth_repl_all(abstract, "$", "\)", 2)
-    abstract = abstract.replace("$", "\([mathjax]", 1)
-    abstract = abstract.replace("$", "\(")
-
-    tpl = """<p style="text-align: justify;">{authors}</p>
+    template = """<p style="text-align: justify;">{authors}</p>
     <p style="text-align: left;">
     <strong><a class="link" href="{doi}"= target="_blank" rel="ContributionToJournal noopener">{title}</a>
     </strong> <a class="link" href="{arxiv}"= target="_blank" rel="ContributionToJournal noopener">See arXiv version</a>
@@ -81,21 +91,8 @@ def main(arxivid):
     <h3 style="text-align: justify;"><strong>Abstract</strong></h3>
     <p style="text-align: justify;">{abstract}</p>
     """
-
-    # typeset authors. if author is in isimba: boldface them.
-    (authorss,) = r.html.find("#abs > div.authors")
-    authors = authorss.find("a")
-    authorlist = []
-    authortpl = '<a href="{href}">{name}</a>'
-    for author in authors:
-        href = "https://arxiv.org" + author.attrs["href"]
-        a = authortpl.format(
-            href="".join(href.split()), name=author.text.replace(",", "")
-        )
-        authorlist.append(a)
-
-    blogtext = tpl.format(
-        authors=", ".join(authorlist),
+    blogtext = template.format(
+        authors=authors,
         doi=doi,
         title=title,
         pub=pub,
@@ -103,10 +100,15 @@ def main(arxivid):
         abstract=abstract,
     )
     print(blogtext)
-    bp = open(f"./blogposts/{str(arxivid)}.txt", "w")
-    bp.write(blogtext)
-    bp.close()
+
+    destination_dir = Path(output_dir) if output_dir else BLOGPOST_DIR
+    destination_dir.mkdir(parents=True, exist_ok=True)
+    destination = destination_dir / f"{arxivid}.txt"
+    destination.write_text(blogtext, encoding="utf-8")
+    return destination
 
 
 if __name__ == "__main__":
-    main(**vars(parser.parse_args()))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("arxivid")
+    main(parser.parse_args().arxivid)
