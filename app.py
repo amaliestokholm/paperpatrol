@@ -1,6 +1,5 @@
 """
 A quick and dirty parser for ArXiv
-===================================
 """
 
 import os
@@ -25,7 +24,6 @@ import codecs
 import threading
 import time
 
-import inspect
 import qrcode
 
 # directories
@@ -35,7 +33,7 @@ __DEBUG__ = False
 
 # arXiv requests are paced locally. Do not run multiple copies of this script
 # concurrently; this limiter cannot coordinate requests across processes/machines.
-_ARXIV_MIN_INTERVAL = max(3.1, float(os.environ.get("ARXIV_MIN_REQUEST_INTERVAL", "5")))
+_arxiv_min_interval = max(3.1, float(os.environ.get("arxiv_min_request_interval", "5")))
 _arxiv_request_lock = threading.Lock()
 _arxiv_last_request = 0.0
 
@@ -44,7 +42,7 @@ def arxiv_urlopen(url, *args, **kwargs):
     global _arxiv_last_request
     with _arxiv_request_lock:
         now = time.monotonic()
-        wait = _ARXIV_MIN_INTERVAL - (now - _arxiv_last_request)
+        wait = _arxiv_min_interval - (now - _arxiv_last_request)
         if wait > 0:
             time.sleep(wait)
         _arxiv_last_request = time.monotonic()
@@ -54,20 +52,6 @@ def arxiv_urlopen(url, *args, **kwargs):
 iteritems = operator.methodcaller("items")
 itervalues = operator.methodcaller("values")
 basestring = (str, bytes)
-"""
-PY3 = sys.version_info[0] > 2
-
-if PY3:
-    iteritems = operator.methodcaller('items')
-    itervalues = operator.methodcaller('values')
-    basestring = (str, bytes)
-else:
-    range = xrange
-    from itertools import izip as zip
-    iteritems = operator.methodcaller('iteritems')
-    itervalues = operator.methodcaller('itervalues')
-    basestring = (str, unicode)
-"""
 
 
 def make_qrcode(identifier):
@@ -81,7 +65,6 @@ def make_qrcode(identifier):
 
 
 def raise_or_warn(exception, limit=5, file=sys.stdout, debug=False):
-    """Raise of warn for exceptions. This helps debugging"""
     if (__DEBUG__) or (debug):
         raise exception
     else:
@@ -206,7 +189,8 @@ def _color_text(text, color):
 
 
 def _decode_preferred_encoding(s):
-    """Decode the supplied byte string using the preferred encoding
+    """
+    Decode the supplied byte string using the preferred encoding
     for the locale (`locale.getpreferredencoding`) or, if the default encoding
     is invalid, fall back first on utf-8, then on latin-1 if the message cannot
     be decoded with utf-8.
@@ -223,10 +207,11 @@ def _decode_preferred_encoding(s):
 
 
 def _write_with_fallback(s, write, fileobj):
-    """Write the supplied string with the given write function like
+    """
+    Write the supplied string with the given write function like
     ``write(s)``, but use a writer for the locale's preferred encoding in case
-    of a UnicodeEncodeError.  Failing that attempt to write with 'utf-8' or
-    'latin-1'.
+    of a UnicodeEncodeError.
+    Failing that attempt to write with 'utf-8' or 'latin-1'.
     """
     try:
         write(s)
@@ -259,9 +244,6 @@ def color_print(*args, **kwargs):
     """
     Prints colors and styles to the terminal uses ANSI escape
     sequences.
-
-    ::
-
        color_print('This is the color ', 'default', 'GREEN', 'green')
 
     Parameters
@@ -303,27 +285,12 @@ def color_print(*args, **kwargs):
             if color:
                 msg = _color_text(msg, color)
 
-            """
-            # Some file objects support writing unicode sensibly on some Python
-            # versions; if this fails try creating a writer using the locale's
-            # preferred encoding. If that fails too give up.
-            if not PY3 and isinstance(msg, bytes):
-                msg = _decode_preferred_encoding(msg)
-            """
-
             write = _write_with_fallback(msg + sep, write, file)
 
         write(end)
     else:
         for i in range(0, len(args), 2):
             msg = args[i]
-            """
-            if not PY3 and isinstance(msg, bytes):
-                # Support decoding bytes to unicode on Python 2; use the
-                # preferred encoding for the locale (which is *sometimes*
-                # sensible)
-                msg = _decode_preferred_encoding(msg)
-            """
             write(msg)
         write(end)
 
