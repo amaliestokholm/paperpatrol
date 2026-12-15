@@ -16,7 +16,7 @@ blog_workplaces = [
 project_dir = Path(__file__).resolve().parent
 
 
-def parse_arguments():
+def parse_arguments(argv=None):
     parser = argparse.ArgumentParser(description="Check arXiv for group papers.")
     parser.add_argument(
         "-d", "--date", help="Specific date in dd/mm/yy format", default="today"
@@ -29,7 +29,7 @@ def parse_arguments():
         default="birmingham",
         help="Institution key",
     )
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
 def run_paperpatrol(place, date, since=None, identifier=None):
@@ -90,7 +90,7 @@ def main(argv=None):
         identifier=args.identifier,
     )
 
-    if place in BLOG_WORKPLACES:
+    if place in blog_workplaces:
         add_blogposts(successful_papers)
     else:
         print(

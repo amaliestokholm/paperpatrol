@@ -1,6 +1,5 @@
 """
-A quick and dirty parser for ArXiv
-===================================
+This 
 """
 import os
 import time
@@ -31,13 +30,14 @@ import shutil
 __ROOT__ = os.path.abspath(".")
 outputdir = os.path.join(__ROOT__, "toprint")
 tmpdir = os.path.join(__ROOT__, "tmp")
+template_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "daily.tpl")
 
 os.makedirs(outputdir, exist_ok=True)
 os.makedirs(tmpdir, exist_ok=True)
 
-
-with open(os.path.join(__ROOT__, "templates/daily.tpl"), "r") as fp:
-    tpl = fp.read()
+def load_template() -> str:
+    with open(template_path, "r", encoding="utf-8") as template_file:
+        return template_file.read()
 
 
 def normalize_date(date_str: str | None) -> str | None:
@@ -94,7 +94,6 @@ def compile_pdf_only_paper(paper, template):
     identifier = paper.identifier.split(":")[-1]
     make_qrcode(identifier)
     outputname = os.path.join(tmpdir, "arxiver.tex")
-    from paperpatrol import apply_pdfonly_template_to_document
 
     compile_template_without_source(
         compiler=template.compiler,
@@ -108,15 +107,13 @@ def compile_pdf_only_paper(paper, template):
     print(f"PDF (PDF-only): {identifier}.pdf")
 
 
-def process_paper(paper, template, workplace_words, paper_request_test):
+def process_paper(paper, template, workplace_words, paper_request_test, debug=False):
     """
     Process a single paper and return success/failure status.
     """
     try:
         paper.get_abstract()
         source = paper.retrieve_document_source(tmpdir)
-        identifier = paper.identifier.split(":")[-1]
-
         if source is None:
             compile_pdf_only_paper(paper, template)
             return True, (paper.identifier, ", ".join(paper.highlight_authors))
@@ -129,7 +126,7 @@ def process_paper(paper, template, workplace_words, paper_request_test):
         return True, (paper.identifier, ", ".join(paper.highlight_authors))
 
     except Exception as err:
-        raise_or_warn(err)
+        raise_or_warn(err, debug=debug)
         return False, (paper.identifier, ", ".join(paper.highlight_authors), str(err))
 
 
@@ -144,7 +141,7 @@ def apply_pdfonly_template_to_document(paper: ArXivPaper) -> str:
     authors = paper.short_authors
 
     return apply_replacements(
-        tpl,
+        load_template(),
         {
             "macros": "",
             "identifier": paper.identifier,
@@ -187,7 +184,10 @@ class dailyTemplate(ExportPDFLatexTemplate):
     """
 
     compiler_options = " -interaction=errorstopmode "
-    template = tpl
+    template = None
+
+    def __init__(self):
+        self.template = load_template()
 
     def short_authors(self, document):
         """How to return short version of author list
@@ -206,7 +206,7 @@ class dailyTemplate(ExportPDFLatexTemplate):
         return document.short_authors
 
     def figure_to_latex(self, figure) -> tuple[str, str]:
-        """How to include the figures"""
+        # How to include the figures
         fig = ""
         for fname in figure.files:
             # as latex parses these lines first, one must prevent latex to find
@@ -231,7 +231,8 @@ class dailyTemplate(ExportPDFLatexTemplate):
         return fig, caption
 
     def apply_to_document(self, document):
-        """Fill the template
+        """
+        Fill the template
 
         Parameters
         ----------
@@ -304,7 +305,7 @@ def apply_replacements(template: str, replacements: Replacements) -> str:
 
 
 def main(workplaceidstr, template: ExportPDFLatexTemplate | None = None, options=None):
-    """Main entry point for paper patrol."""
+    # Main entry point for paper patrol.
     if template is None:
         template = ExportPDFLatexTemplate()
     if options is None:
