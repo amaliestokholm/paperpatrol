@@ -1,8 +1,8 @@
 """
 A quick and dirty parser for ArXiv
 ===================================
-
 """
+
 import os
 import re
 import sys
@@ -29,8 +29,8 @@ import inspect
 import qrcode
 
 # directories
-__ROOT__ = os.path.abspath( ".")
-tmpdir = os.path.join(__ROOT__, 'tmp')
+__ROOT__ = os.path.abspath(".")
+tmpdir = os.path.join(__ROOT__, "tmp")
 __DEBUG__ = False
 
 # arXiv requests are paced locally. Do not run multiple copies of this script
@@ -38,6 +38,7 @@ __DEBUG__ = False
 _ARXIV_MIN_INTERVAL = max(3.1, float(os.environ.get("ARXIV_MIN_REQUEST_INTERVAL", "5")))
 _arxiv_request_lock = threading.Lock()
 _arxiv_last_request = 0.0
+
 
 def arxiv_urlopen(url, *args, **kwargs):
     global _arxiv_last_request
@@ -48,6 +49,7 @@ def arxiv_urlopen(url, *args, **kwargs):
             time.sleep(wait)
         _arxiv_last_request = time.monotonic()
         return urlopen(url, *args, **kwargs)
+
 
 iteritems = operator.methodcaller("items")
 itervalues = operator.methodcaller("values")
@@ -76,7 +78,6 @@ def make_qrcode(identifier):
     qrfig = os.path.join(tmpdir, "qrcode.png")
     with open(qrfig, "wb") as f:
         img.save(f)
-
 
 
 def raise_or_warn(exception, limit=5, file=sys.stdout, debug=False):
@@ -353,7 +354,7 @@ def tex_escape(text):
         "\\": r"\textbackslash{}",
         "<": r"\textless{}",
         ">": r"\textgreater{}",
-        "\n": r""
+        "\n": r"",
     }
     regex = re.compile(
         "|".join(
@@ -839,8 +840,7 @@ class Document(object):
 
 
 class ExportCompileTemplate(Protocol):
-    def apply_to_document(self, document: "DocumentSource") -> str:
-        ...
+    def apply_to_document(self, document: "DocumentSource") -> str: ...
 
     compiler: str
     compiler_options: str
@@ -1152,16 +1152,12 @@ def compile_template_without_source(
     data: str,
 ) -> None:
     with open(outputname, "w") as out:
-        out.write(
-            data.encode("utf-8", "surrogateescape").decode("utf-8", "replace")
-        )
+        out.write(data.encode("utf-8", "surrogateescape").decode("utf-8", "replace"))
     compiler_command = "cd {0:s}; {1:s} {2:s} ".format(
         directory, compiler, compiler_options
     )
     outputname = outputname.split("/")[-1]
-    subprocess.call(
-        compiler_command + outputname, shell=True, stdin=subprocess.DEVNULL
-    )
+    subprocess.call(compiler_command + outputname, shell=True, stdin=subprocess.DEVNULL)
 
 
 def compile_template_with_aux_from_source(
@@ -1174,9 +1170,7 @@ def compile_template_with_aux_from_source(
 ) -> None:
 
     with open(outputname, "w") as out:
-        out.write(
-            data.encode("utf-8", "surrogateescape").decode("utf-8", "replace")
-        )
+        out.write(data.encode("utf-8", "surrogateescape").decode("utf-8", "replace"))
 
     # compile source to get aux data if necessary
     compiler_command = "cd {0:s}; {1:s} {2:s} ".format(
@@ -1184,9 +1178,7 @@ def compile_template_with_aux_from_source(
     )
     if not os.path.isfile(fname.replace(".tex", ".aux")):
         fname = fname.split("/")[-1]
-        subprocess.call(
-            compiler_command + fname, shell=True, stdin=subprocess.DEVNULL
-        )
+        subprocess.call(compiler_command + fname, shell=True, stdin=subprocess.DEVNULL)
 
     # get the references compiled
     input_aux = fname.replace(".tex", ".aux")
@@ -1211,9 +1203,7 @@ def compile_template_with_aux_from_source(
 
     # compile output
     outputname = outputname.split("/")[-1]
-    subprocess.call(
-        compiler_command + outputname, shell=True, stdin=subprocess.DEVNULL
-    )
+    subprocess.call(compiler_command + outputname, shell=True, stdin=subprocess.DEVNULL)
 
 
 class ArxivListHTMLParser(HTMLParser):
@@ -1324,7 +1314,9 @@ class ArXivPaper(object):
         txt = """[{s.identifier:s}]: {s.title:s}\n\t{s.authors:s}"""
         return txt.format(s=self)
 
-    def retrieve_document_source(self, directory, autoselect=True) -> DocumentSource | None:
+    def retrieve_document_source(
+        self, directory, autoselect=True
+    ) -> DocumentSource | None:
         where = ArXivPaper.source.format(identifier=self.identifier.split(":")[-1])
         try:
             tar = tarfile.open(mode="r|gz", fileobj=arxiv_urlopen(where))
@@ -1365,35 +1357,41 @@ class ArXivPaper(object):
         return document
 
     def get_abstract(self):
-        where = "https://export.arxiv.org/api/query?id_list={}".format(self.identifier.split(":")[-1])
+        where = "https://export.arxiv.org/api/query?id_list={}".format(
+            self.identifier.split(":")[-1]
+        )
         with arxiv_urlopen(where) as resp:
             the_xml = resp.read().decode("utf-8")
         doc = ET.fromstring(the_xml)
-        assert doc.tag == '{http://www.w3.org/2005/Atom}feed', where
-        entry = doc.find('{http://www.w3.org/2005/Atom}entry')
+        assert doc.tag == "{http://www.w3.org/2005/Atom}feed", where
+        entry = doc.find("{http://www.w3.org/2005/Atom}entry")
         assert entry is not None, where
-        summary_tag = entry.find('{http://www.w3.org/2005/Atom}summary')
+        summary_tag = entry.find("{http://www.w3.org/2005/Atom}summary")
         assert summary_tag is not None, where
         abstract = summary_tag.text
 
-        title_tag = entry.find('{http://www.w3.org/2005/Atom}title')
+        title_tag = entry.find("{http://www.w3.org/2005/Atom}title")
         assert title_tag is not None, where
         title = title_tag.text or ""
 
-        author_tags = entry.findall('{http://www.w3.org/2005/Atom}author/{http://www.w3.org/2005/Atom}name')
+        author_tags = entry.findall(
+            "{http://www.w3.org/2005/Atom}author/{http://www.w3.org/2005/Atom}name"
+        )
         authors = [t.text or "" for t in author_tags]
 
-        comment_tag = entry.find('{http://arxiv.org/schemas/atom}comment')
+        comment_tag = entry.find("{http://arxiv.org/schemas/atom}comment")
         # assert comment_tag is not None
         if comment_tag is None:
             comment = ""
         else:
             comment = comment_tag.text or ""
 
-        published_tag = entry.find('{http://www.w3.org/2005/Atom}published')
+        published_tag = entry.find("{http://www.w3.org/2005/Atom}published")
         assert published_tag is not None
         assert published_tag.text
-        date_dt = datetime.datetime.fromisoformat(published_tag.text.replace("Z", "+00:00"))
+        date_dt = datetime.datetime.fromisoformat(
+            published_tag.text.replace("Z", "+00:00")
+        )
 
         self.title = title
         self._authors = authors
@@ -1430,12 +1428,12 @@ def get_new_papers(skip_replacements=True, appearedon=None):
     with arxiv_urlopen(where) as resp:
         the_xml = resp.read().decode("utf-8")
     doc = ET.fromstring(the_xml)
-    assert doc.tag == '{http://www.w3.org/2005/Atom}feed', doc.tag
-    entries = doc.findall('{http://www.w3.org/2005/Atom}entry')
+    assert doc.tag == "{http://www.w3.org/2005/Atom}feed", doc.tag
+    entries = doc.findall("{http://www.w3.org/2005/Atom}entry")
     assert entries
     papers: list[ArXivPaper] = []
     for entry in entries:
-        id_tag = entry.find('{http://www.w3.org/2005/Atom}id')
+        id_tag = entry.find("{http://www.w3.org/2005/Atom}id")
         assert id_tag is not None, where
         the_id = id_tag.text
         assert the_id is not None
@@ -1446,11 +1444,11 @@ def get_new_papers(skip_replacements=True, appearedon=None):
         # assert summary_tag is not None, where
         # abstract = summary_tag.text
 
-        title_tag = entry.find('{http://www.w3.org/2005/Atom}title')
+        title_tag = entry.find("{http://www.w3.org/2005/Atom}title")
         assert title_tag is not None, where
         title = title_tag.text or ""
 
-        authors = entry.find('{http://purl.org/dc/elements/1.1/}creator')
+        authors = entry.find("{http://purl.org/dc/elements/1.1/}creator")
         authors_text = authors.text
         assert authors_text is not None
         authors = authors_text.split(", ")
@@ -1475,7 +1473,13 @@ def get_new_papers(skip_replacements=True, appearedon=None):
     return papers
 
 
-def get_catchup_papers(since=None, skip_replacements=False, appearedon=None, category="astro-ph", max_results=200):
+def get_catchup_papers(
+    since=None,
+    skip_replacements=False,
+    appearedon=None,
+    category="astro-ph",
+    max_results=200,
+):
     """retrieve the new list from the website
     Parameters
     ----------
@@ -1518,11 +1522,11 @@ def get_catchup_papers(since=None, skip_replacements=False, appearedon=None, cat
     )
 
     print(f"Catch-up since: {parsed.strftime('%Y-%m-%d')}")
-    #url = (
+    # url = (
     #    "https://arxiv.org/catchup?"
     #    "syear={year:d}&smonth={month:d}&sday={day:d}"
     #    "&num=1000&archive=astro-ph&method=without"
-    #).format(day=parsed.day, month=parsed.month, year=parsed.year)
+    # ).format(day=parsed.day, month=parsed.month, year=parsed.year)
     feed = feedparser.parse(api_url)
 
     papers = []
@@ -1581,7 +1585,9 @@ def get_coworker(source=__ROOT__ + "/coworker.txt"):
     return list(sorted(set(coworker)))
 
 
-def highlight_papers(papers: list[ArXivPaper], fname_list: list[str]) -> tuple[list[ArXivPaper], list[tuple[str, str, str]]]:
+def highlight_papers(
+    papers: list[ArXivPaper], fname_list: list[str]
+) -> tuple[list[ArXivPaper], list[tuple[str, str, str]]]:
     """Extract papers when an author match is found
 
     Parameters
