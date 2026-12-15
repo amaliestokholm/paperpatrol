@@ -214,6 +214,7 @@
 
 % highlight in yellow some text (e.g., authors)
 \newcommand\hl[1]{\colorbox{yellow}{#1}}
+\newcommand\alumni[1]{\colorbox{cyan!35}{#1}}
 
 % makes abstract macro
 \renewcommand{\abstract}[1]{%
@@ -263,10 +264,12 @@
 
 
 \DeclareRobustCommand{\ion}[2]{\textup{#1\,\textsc{\lowercase{#2}}}}
+\makeatletter
 \newcommand*\element[1][]{%
   \def\aa@element@tr{#1}%
   \aa@element
 }
+\makeatother
 
 %Document found macros ------------------------------------------------------
 <MACROS>
@@ -332,13 +335,17 @@
 % -----------
 
 % store the figure into a box to retrieve properties
-\savebox{\boxFigOne}{<FILE_FIGURE_ONE>}
-
-% For DEBUGGING \pgfmathsetmacro{\ratio}{\the\ht\boxFigOne/\the\wd\boxFigOne}
-% \pgfmathsetmacro{\ratio}{\the\wd\boxFigOne/\the\ht\boxFigOne}
-% \pgfmathparse{\ratio > 1?int(1):int(0)}
-% Ratio: \ratio
-\pgfmathparse{\the\wd\boxFigOne/\the\ht\boxFigOne > 1.2 ? int(1):int(0)}
+\def\pgfmathresult{0}% default to portrait when no usable first figure exists
+\ifx\figone\empty
+  % No first figure: keep the default portrait layout.
+\else
+  \savebox{\boxFigOne}{<FILE_FIGURE_ONE>}
+  \ifdim\wd\boxFigOne>0pt
+    \ifdim\ht\boxFigOne>0pt
+      \pgfmathparse{\the\wd\boxFigOne/\the\ht\boxFigOne > 1.2 ? int(1):int(0)}
+    \fi
+  \fi
+\fi
 
 
 % test orientation

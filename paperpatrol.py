@@ -1,7 +1,8 @@
 """
-This 
+This sciprt handles
 """
 import os
+import re
 import time
 from datetime import datetime
 from typing import TypedDict, Any
@@ -48,6 +49,100 @@ def normalize_date(date_str: str | None) -> str | None:
     except Exception:
         # Assume already in correct format
         return date_str
+
+
+def _surname(name: str) -> str:
+    name = re.sub(r"\\[A-Za-z]+\*?(?:\[[^\]]*\])?", " ", str(name))
+    tokens = re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿ]+(?:[-'][A-Za-zÀ-ÖØ-öø-ÿ]+)*", name)
+    return tokens[-1].casefold() if tokens else ""
+
+
+def _authors_matching_names(authors, names):
+    """
+    Return author strings whose surname matches one of the configured names.
+    """
+    surnames = {_surname(name) for name in names if _surname(name)}
+    found = []
+    for author in authors or []:
+        if _surname(author) in surnames and author not in found:
+            found.append(author)
+    return found
+
+
+def _as_author_list(authors):
+    if authors is None:
+        return []
+    if isinstance(authors, str):
+        return [authors.strip()] if authors.strip() else []
+    return [str(author).strip() for author in authors if str(author).strip()]
+
+
+def format_author_highlights(authors, coworker_authors=(), alumni_authors=()):
+    """i
+    Format the short author line, giving coworkers precedence over alumni.
+    """
+    authors = _as_author_list(authors)
+    if not authors:
+        return ""
+
+    coworker_surnames = {_surname(name) for name in coworker_authors if _surname(name)}
+    alumni_surnames = {_surname(name) for name in alumni_authors if _surname(name)}
+    alumni_surnames -= coworker_surnames
+
+    def render(author):
+        surname = _surname(author)
+        if surname and surname in coworker_surnames:
+            return r"\hl{" + author + "}"
+        if surname and surname in alumni_surnames:
+            return r"\alumni{" + author + "}"
+        return author
+
+    result = render(authors[0])
+    if len(authors) > 1:
+        result += ", et al."
+
+    included = [
+        render(author)
+        for author in authors[1:]
+        if _surname(author) in coworker_surnames | alumni_surnames
+    ]
+    if included:
+        result += "; incl. " + ", ".join(included)
+    return result
+
+
+def assign_alumni_matches(papers, alumni_names, coworker_names=None):
+    """
+    Annotate alumni only on papers already selected by a coworker match.
+    """
+    for paper in papers:
+        if coworker_names is None:
+            coworker_authors = list(getattr(paper, "highlight_authors", []) or [])
+        else:
+            coworker_authors = _authors_matching_names(
+                getattr(paper, "_authors", []), coworker_names
+            )
+        coworker_surnames = {_surname(author) for author in coworker_authors}
+        if not coworker_surnames:
+            paper.alumni_highlight_authors = []
+            continue
+        alumni_authors = _authors_matching_names(
+            getattr(paper, "_authors", []), alumni_names
+        )
+        paper.alumni_highlight_authors = [
+            author for author in alumni_authors
+            if _surname(author) not in coworker_surnames
+        ]
+
+
+def load_alumni_names(workplace_dir):
+    """
+    Load alumni names
+    """
+    alumni_path = os.path.join(workplace_dir, "alumni.txt")
+    if not os.path.isfile(alumni_path):
+        return []
+    return get_coworker(alumni_path)
 
 
 def fetch_papers(options: dict[str, Any], workplace_words: list[str]):
@@ -118,6 +213,19 @@ def process_paper(paper, template, workplace_words, paper_request_test, debug=Fa
             compile_pdf_only_paper(paper, template)
             return True, (paper.identifier, ", ".join(paper.highlight_authors))
 
+        coworker_names = getattr(
+            paper, "_coworker_names", getattr(paper, "highlight_authors", [])
+        )
+        alumni_names = getattr(
+            paper, "_alumni_names", getattr(paper, "alumni_highlight_authors", [])
+        )
+        source.coworker_highlight_authors = _authors_matching_names(
+            source.authors, coworker_names
+        )
+        source.alumni_highlight_authors = _authors_matching_names(
+            source.authors, alumni_names
+        )
+
         institute_test = check_required_words(source, workplace_words)
         if not institute_test and not paper_request_test:
             raise RuntimeError("Not an institute paper.")
@@ -138,7 +246,15 @@ def apply_pdfonly_template_to_document(paper: ArXivPaper) -> str:
 
     # not sure if ArXivPaper always has abstract+authors at this point...
     abstract = paper.abstract
-    authors = paper.short_authors
+    authors = format_author_highlights(
+            paper._authors,
+    getattr(paper, "_coworker_names", getattr(paper, "highlight_authors", [])),
+            getattr(
+                paper,
+                "_alumni_names",
+                getattr(paper, "alumni_highlight_authors", []),
+        ),
+            )
 
     return apply_replacements(
         load_template(),
@@ -202,8 +318,11 @@ class dailyTemplate(ExportPDFLatexTemplate):
         short_authors: string
             representation of the authors
         """
-        print(document.short_authors)
-        return document.short_authors
+        return format_author_highlights(
+            document.authors,
+            getattr(document, "coworker_highlight_authors", []),
+            getattr(document, "alumni_highlight_authors", []),
+        )
 
     def figure_to_latex(self, figure) -> tuple[str, str]:
         # How to include the figures
@@ -250,6 +369,10 @@ class dailyTemplate(ExportPDFLatexTemplate):
         macros = document._macros
         title = document.title
         authors = self.short_authors(document)
+        print("Template loaded:", template_path)
+        print("Author line inserted:", repr(authors))
+        print("Coworker matches:", getattr(document, "coworker_highlight_authors", []))
+        print("Alumni matches:", getattr(document, "alumni_highlight_authors", []))
         abstract = document.abstract.replace(r"\n", " ")
         comments = document.comment or ""
         date = document.date
@@ -326,8 +449,10 @@ def main(workplaceidstr, template: ExportPDFLatexTemplate | None = None, options
     options["coworker"] = coworkers
 
     # Fetch papers
+    alumni_names = load_alumni_names(workplace.institutedir)
     keep, matched_authors = fetch_papers(options, workplace_words)
     keep = list({k.identifier: k for k in keep}.values())  # deduplicate
+    assign_alumni_matches(keep, alumni_names)
 
     issues, non_issues = [], []
     paper_request_test = options.get("identifier") not in (None, "", "None")

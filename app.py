@@ -1289,14 +1289,14 @@ class ArXivPaper(object):
             document.authors
         except Exception as error:
             raise_or_warn(error)
-            document._authors = self.authors
+            document._authors = list(self.authors)
         try:
             document.abstract
         except Exception as error:
             raise_or_warn(error)
             document._abstract = self.abstract
-        document._short_authors = self.short_authors
-        document._authors = self.authors
+        document._short_authors = None
+        document._authors = list(self._authors)
         document._identifier = self.identifier
         document.comment = None
         if self.comment:
