@@ -108,3 +108,4 @@ tmp/
 .DS_Store
 
 *.pdf
+*.swp
