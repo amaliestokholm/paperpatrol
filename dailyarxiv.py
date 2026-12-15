@@ -1,5 +1,7 @@
 """
-This is the PDF generating script.
+This is script with commandline commands.
+This generates the daily one-page summaries.
+It can also generate wordpress blog posts for specific papers.
 """
 
 import argparse
@@ -7,9 +9,12 @@ import numpy as np
 import arxivposts
 import paperpatrol
 
+groups_with_blogposts = [
+    "sac",
+]
+
 
 def parse_arguments():
-    """Parse command line arguments."""
     parser = argparse.ArgumentParser(description="Check arXiv for group papers.")
     parser.add_argument(
         "-d", "--date", help="Specific date in dd/mm/yy format", default="today"
@@ -26,7 +31,6 @@ def parse_arguments():
 
 
 def run_paperpatrol(place, date, since=None, identifier=None):
-    """Run paperpatrol with the given options."""
     print(
         f"\nChecking arXiv for {place.capitalize()} (Date: {date}, Since: {since or 'N/A'})"
     )
@@ -38,21 +42,21 @@ def run_paperpatrol(place, date, since=None, identifier=None):
     )
 
 
-def add_isimbablogposts(non_issues):
+def add_blogposts(non_issues, research_group_file="isimbagroup.txt"):
     if not non_issues:
         print("\nNo papers today.")
         return
 
     print("\nScience! Print the papers and show the world!")
     try:
-        isimba_group = np.loadtxt("isimbagroup.txt", dtype=str)
+        research_group = np.loadtxt(research_group_file, dtype=str)
     except Exception as e:
-        print(f"Could not read isimabagroup.txt: {e}")
+        print(f"Could not read {research_group_file}: {e}")
         return
 
     for pid, author in non_issues:
         for name in author.replace(",", "").split():
-            if name in isimba_group:
+            if name in research_group:
                 print(f"{author} is in paper {pid}")
                 arxivposts.main(pid)
 
@@ -66,8 +70,8 @@ def main():
         identifier=args.identifier,
     )
 
-    if args.place.lower() == "sac":
-        add_isimbablogposts(non_issues)
+    if args.place.lower() in groups_with_blogposts:
+        add_blogposts(non_issues)
     else:
         print(f"\nDone for {args.place.capitalize()} — {len(non_issues)} papers found.")
 
