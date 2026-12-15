@@ -29,11 +29,15 @@ import qrcode
 # directories
 __ROOT__ = os.path.abspath(".")
 tmpdir = os.path.join(__ROOT__, "tmp")
+
+_DEFAULT_ENCODING = "utf-8"
 __DEBUG__ = False
 
 # arXiv requests are paced locally. Do not run multiple copies of this script
 # concurrently; this limiter cannot coordinate requests across processes/machines.
-_arxiv_min_interval = max(3.1, float(os.environ.get("arxiv_min_request_interval", "5")))
+# Keep a strict five-second minimum between arXiv requests.
+# The environment variable may increase the interval, but cannot lower the minimum.
+_arxiv_min_interval = max(5.0, float(os.environ.get("arxiv_min_request_interval", "5")))
 _arxiv_request_lock = threading.Lock()
 _arxiv_last_request = 0.0
 
@@ -131,13 +135,10 @@ def balanced_braces(args, limit=None, strict=False):
     return parts[:limit]
 
 
-_DEFAULT_ENCODING = "utf-8"
-
 
 def _color_text(text, color):
     """
-    Returns a string wrapped in ANSI color codes for coloring the
-    text in a terminal::
+    Colors a string in a terminal::
 
         colored_text = color_text('Here is a message', 'blue')
 
@@ -148,7 +149,6 @@ def _color_text(text, color):
     ----------
     text : str
         The string to return, bounded by the color codes.
-
     color : str
         An ANSI terminal color name. Must be one of:
         black, red, green, brown, blue, magenta, cyan, lightgrey,
@@ -191,9 +191,9 @@ def _color_text(text, color):
 def _decode_preferred_encoding(s):
     """
     Decode the supplied byte string using the preferred encoding
-    for the locale (`locale.getpreferredencoding`) or, if the default encoding
-    is invalid, fall back first on utf-8, then on latin-1 if the message cannot
-    be decoded with utf-8.
+    for the locale (`locale.getpreferredencoding`).
+    If the default encoding is invalid, fall back first on utf-8,
+    then on latin-1 if the message cannot be decoded with utf-8.
     """
     enc = locale.getpreferredencoding()
     try:
@@ -242,8 +242,7 @@ def _write_with_fallback(s, write, fileobj):
 
 def color_print(*args, **kwargs):
     """
-    Prints colors and styles to the terminal uses ANSI escape
-    sequences.
+    Prints colors and styles to the terminal
        color_print('This is the color ', 'default', 'GREEN', 'green')
 
     Parameters
@@ -252,17 +251,14 @@ def color_print(*args, **kwargs):
         The positional arguments come in pairs (*msg*, *color*), where
         *msg* is the string to display and *color* is the color to
         display it in.
-
         *color* is an ANSI terminal color name.  Must be one of:
         black, red, green, brown, blue, magenta, cyan, lightgrey,
         default, darkgrey, lightred, lightgreen, yellow, lightblue,
         lightmagenta, lightcyan, white, or '' (the empty string).
-
     file : writeable file-like object, optional
         Where to write to.  Defaults to `sys.stdout`.  If file is not
         a tty (as determined by calling its `isatty` member, if one
         exists), no coloring will be included.
-
     end : str, optional
         The ending of the message.  Defaults to ``\\n``.  The end will
         be printed after resetting any color or font state.
@@ -296,7 +292,8 @@ def color_print(*args, **kwargs):
 
 
 def tex_escape(text):
-    """Escape latex special characters in one string
+    """
+    Escape latex special characters in one string
 
     Parameters
     ----------
@@ -332,20 +329,17 @@ def tex_escape(text):
 
 
 def get_latex_body(data):
-    """Extract document body text"""
     start = re.compile(r"begin{document}").search(data).span()[1]
     end = re.compile(r"end{document}").search(data).span()[0]
     return clear_comments(data[start:end])
 
 
 def get_latex_header(data):
-    """Extract document header"""
     end = re.compile(r"begin{document}").search(data).span()[1]
     return data[:end]
 
 
 def get_latex_macros(data):
-    """Extract defined commands in the document header"""
     header = get_latex_header(data)
     macros = "\n".join(re.compile(r"command{.*}").findall(header))
     macros = macros.replace("command", "\\providecommand")
@@ -371,7 +365,6 @@ def get_latex_macros(data):
 
 
 def clear_comments(data):
-    """clean text from any comment"""
     lines = []
     for line in data.splitlines():
         mo = re.match(r"^((?:\\.|[^\\%]|\\$)*)(%.*)?$", line)
@@ -382,7 +375,6 @@ def clear_comments(data):
 
 
 def get_latex_figures(data):
-    """Extract figure declarations"""
     it = re.finditer(r"\\\\|(\\(begin|end){figure\*?})", data)
     open_figure = None
     figures = []
@@ -415,10 +407,8 @@ def parse_command(command, code, tokens=1):
     ----------
     command: str
         command to find
-
     code: str
         code in which searching
-
     tokens: int
         number of arguments to find
 
@@ -451,10 +441,8 @@ def parse_command_multi(command, code, tokens=1):
     ----------
     command: str
         command to find
-
     code: str
         code in which searching
-
     tokens: int
         number of arguments to find
 
@@ -481,10 +469,8 @@ def get_latex_environment(envname, data, onlycontent=True):
     ----------
     envname: str
         environment to find
-
     data: str
         code in which searching
-
     onlycontent: bool, optional
         return only content otherwise incl. env. definition tags
 
@@ -510,7 +496,7 @@ def get_latex_environment(envname, data, onlycontent=True):
 
 class Figure(object):
     """
-    class that attempts to catch figures from tex source input in many formats
+    This class attempts to catch figures from tex source input in many formats
     """
 
     def __init__(self, code, number=0):
@@ -520,16 +506,16 @@ class Figure(object):
         self._n_references = 0
 
     def set_number_of_references(self, number):
-        """tell how many times the figure is cited in the text"""
+        # Tell how many times the figure is cited in the text
         self._n_references = number
 
     @property
     def number_of_references(self):
-        """how many times the figure is cited in the text"""
+        # How many times the figure is cited in the text
         return self._n_references
 
     def _parse_subfigure(self):
-        """Parse the code for specific commands"""
+        # Parse the code for specific commands
         commands = "caption", "label", "includegraphics", "plotone", "\\fig"
         info = {}
         # careful with subfigure...
@@ -553,7 +539,7 @@ class Figure(object):
         return info
 
     def _parse(self):
-        """Parse the code for specific commands"""
+        # Parse the code for specific commands
         commands = "caption", "label", "includegraphics", "plotone", "\\fig"
         info = {}
         # makes sure multiple includegraphics on the same line do work
@@ -586,7 +572,7 @@ class Figure(object):
 
     @property
     def files(self):
-        """Associated data files"""
+        # Associated data files
         files = []
         attr = self.info.get("plotone")
 
@@ -618,12 +604,12 @@ class Figure(object):
 
     @property
     def label(self):
-        """figure label"""
+        # Figure label
         return self.info["label"]
 
     @property
     def caption(self):
-        """figure caption"""
+        # Figure caption
         return self.info["caption"]
 
     def __repr__(self):
@@ -636,16 +622,23 @@ class Figure(object):
 
 
 def get_short_authors(authors_list: list[str], highlight_authors: list[str]) -> str:
-    if any(name in authors_list[0] for name in self.highlight_authors):
-        authors = r"\hl{" + authors_list[0] + r"}, et al."
+    # Format a compact author list, highlighting matched co-authors.
+    if not authors_list:
+        return ""
+
+    first_author = authors_list[0]
+    if any(name in first_author for name in highlight_authors):
+        authors = r"\hl{" + first_author + r"}, et al."
     else:
-        authors = authors_list[0] + ", et al."
-    if self.highlight_authors:
-        incl_authors = []
-        for name in self.highlight_authors:
-            if name != authors_list[0]:
-                incl_authors.append(r"\hl{" + name + r"}")
-        authors += "; incl. " + ", ".join(incl_authors)
+        authors = first_author + ", et al."
+
+    additional = [
+            r"\hl{" + name + r"}"
+            for name in highlight_authors
+            if name != first_author
+            ]
+    if additional:
+        authors += "; incl. " + ", ".join(additional)
     return authors
 
 
@@ -677,7 +670,6 @@ class Document(object):
         return re.sub(r"(?<!\\)%.*\n", "", code)
 
     def _update_figure_references(self):
-        """parse to find cited figures in the text"""
         for fig in self.figures:
             if fig.label is not None:
                 try:
@@ -694,7 +686,7 @@ class Document(object):
 
     @property
     def arxivertag(self):
-        """check for arxiver tag selecting figures"""
+        """Check for arxiver tag selecting figures"""
         tags = None
         if r"%@arxiver" in self._data:
             start, end = list(re.compile(r"@arxiver{.*}").finditer(self._data))[
@@ -706,7 +698,6 @@ class Document(object):
 
     @property
     def title(self):
-        """Document title"""
         print(self._title)
         if self._title is None:
             try:
@@ -717,7 +708,6 @@ class Document(object):
 
     @property
     def authors(self) -> list[str]:
-        """Document authors"""
         if self._authors is None:
             # self._authors = parse_command('author', self._code)
             self._authors = parse_command_multi("author", self._code)
@@ -725,7 +715,6 @@ class Document(object):
 
     @property
     def short_authors(self) -> str:
-        """Short authors"""
         if self._short_authors is not None:
             return self._short_authors
         authors_list = self.authors
@@ -735,7 +724,6 @@ class Document(object):
 
     @property
     def abstract(self):
-        """Document abstract"""
         if self._abstract is None:
             try:
                 try:
@@ -788,7 +776,7 @@ class Document(object):
         return self._structure
 
     def print_structure(self):
-        """Pretty print the document structure"""
+        # Pretty print the document structure
         for node in self._parse_structure():
             name = node[1]
             children = node[-1]
@@ -891,11 +879,10 @@ class ExportPDFLatexTemplate(object):
     compiler_options = r" -interaction=batchmode "
 
     def short_authors(self, document):
-        """Short author"""
         return document.short_authors
 
     def select_figures(self, document, N=3):
-        """decides which figures to show"""
+        # Decides which figures to show
         try:
             if document.arxivertag:
                 selected = {
@@ -916,7 +903,7 @@ class ExportPDFLatexTemplate(object):
         return selection[:N]
 
     def figure_to_latex(self, figure, size=r"0.32\textwidth") -> str:
-        """makes the figures in tex formatting"""
+        # Makes the figures in tex formatting
         txt = r"""\begin{minipage}{0.32\textwidth}""" + "\n"
         for fname in figure.files:
             txt += r"    \includegraphics[width=\textwidth, height=0.4\textheight,keepaspectratio]{"
@@ -932,9 +919,9 @@ class ExportPDFLatexTemplate(object):
         return txt
 
     def apply_to_document(self, document):
-        """generate tex code from document"""
+        # Generate tex code from document
 
-        txt = self.template.replace("<MACROS>", "")  # document._macros)
+        txt = self.template.replace("<MACROS>", "")
         if document._identifier is not None:
             txt = txt.replace(
                 "<IDENTIFIER>",
@@ -956,7 +943,6 @@ class ExportPDFLatexTemplate(object):
 
 
 class DocumentSource(Document):
-    """Source code class"""
 
     def __init__(self, directory, autoselect=True):
         fnames = glob(directory + "/*.tex")
@@ -1024,7 +1010,6 @@ class DocumentSource(Document):
             return data
 
     def _expand_auxilary_files(self, data, directory="", command="input", debug=False):
-        # inputs
         inputs = list(re.finditer(r"\\%s\{.*" % re.escape(command), data))
         if len(directory):
             if directory[-1] != "/":
@@ -1083,7 +1068,7 @@ class DocumentSource(Document):
             return self._manual_select_main_doc(fnames)
 
     def _manual_select_main_doc(self, fnames):
-        """Manual selection of the file that is the main tex document"""
+        # Manual selection of the file that is the main tex document
         for e, fname in enumerate(fnames):
             print(e, fname)
         select = input("which file is the main document? ")
@@ -1174,7 +1159,7 @@ def compile_template_with_aux_from_source(
 
 
 class ArxivListHTMLParser(HTMLParser):
-    """generates a list of Paper items by parsing the Arxiv new page"""
+    # Generate a list of Paper items by parsing the Arxiv new page
 
     def __init__(self, *args, **kwargs):
         skip_replacements = kwargs.pop("skip_replacements", False)
@@ -1189,7 +1174,7 @@ class ArxivListHTMLParser(HTMLParser):
         self._date = kwargs.pop("appearedon", "")
 
     def handle_starttag(self, tag, attrs):
-        # paper starts with a dt tag
+        # Paper starts with a dt tag
         if tag in ("dt") and not self._skip:
             if self.current_paper:
                 self.papers.append(self.current_paper)
@@ -1197,7 +1182,7 @@ class ArxivListHTMLParser(HTMLParser):
             self.current_paper = ArXivPaper(appearedon=self._date)
 
     def handle_endtag(self, tag):
-        # paper ends with a /dd tag
+        # Paper ends with a /dd tag
         if tag in ("dd"):
             self._paper_item = False
         if tag in ("div",) and self._author_tag:
@@ -1228,12 +1213,13 @@ class ArxivListHTMLParser(HTMLParser):
 
 
 class ArXivPaper(object):
-    """Class that handles the interface to Arxiv website paper abstract"""
+    """
+    Class that handles the interface to arXiv paper abstract
+    """
 
     source = "https://arxiv.org/e-print/{identifier}"
 
     def __init__(self, identifier="", highlight_authors=None, appearedon=None):
-        """Initialize the data"""
         self.identifier = identifier
         self.title = ""
         self._authors = []
@@ -1380,7 +1366,9 @@ class ArXivPaper(object):
 
 
 def get_new_papers(skip_replacements=True, appearedon=None):
-    """retrieve the new list from the website
+    """
+    Retrieve the new list from the website
+
     Parameters
     ----------
     skip_replacements: bool
@@ -1447,7 +1435,9 @@ def get_catchup_papers(
     category="astro-ph",
     max_results=200,
 ):
-    """retrieve the new list from the website
+    """
+    Retrieve the new list from the website
+
     Parameters
     ----------
     since: string
@@ -1525,8 +1515,10 @@ def get_catchup_papers(
 
 
 def get_coworker(source=__ROOT__ + "/coworker.txt"):
-    """returns the list of authors of interests.
+    """
+    Returns the list of authors of interests.
     Needed to parse the input list to get initials and last name.
+
     This may not work all the time. The best would be to have the proper names
     directly given as e.g. "I.-M. Groot".
 
@@ -1555,7 +1547,8 @@ def get_coworker(source=__ROOT__ + "/coworker.txt"):
 def highlight_papers(
     papers: list[ArXivPaper], fname_list: list[str]
 ) -> tuple[list[ArXivPaper], list[tuple[str, str, str]]]:
-    """Extract papers when an author match is found
+    """
+    Extract papers when an author match is found
 
     Parameters
     ----------
@@ -1588,7 +1581,9 @@ def highlight_papers(
 
 
 def filter_papers(papers, fname_list):
-    """Extract papers when an author match is found
+    """
+    Extract papers when an author match is found
+
     Parameters
     ----------
     papers: list(ArXivPaper)
@@ -1620,7 +1615,8 @@ def filter_papers(papers, fname_list):
 
 
 def check_required_words(source, word_list=[], verbose=False):
-    """Check the paper for words required for processing
+    """
+    Check the paper for words required for processing
 
     Test is case insensitive but all words must appear
     """
