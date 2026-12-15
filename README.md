@@ -59,6 +59,8 @@ The institute configuration also defines words used to identify papers associate
 - `workplaces/`: workplace-specific coworker lists and configuration data.
 - `toprint/`: generated PDF summaries.
 - `tmp/`: temporary files used during source processing and compilation.
+- `deprecated_tex`: older versions of journal latex templates, sometimes used by people in community.
+- `htmlrequests`: tools for generating Wordpress blog posts from an arXiv entry.
 
 Generated directories such as `tmp/` and `toprint/` may be created by the workflow and should not be treated as source code.
 - `tmp/`: working directory with downloaded/generated LaTeX files
