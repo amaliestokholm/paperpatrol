@@ -1,32 +1,78 @@
 # Paper Patrol
-This repository is a rewrite of [arxiv\_on\_deck](https://mfouesneau.github.io/arxiv_on_deck_2/).
+This script scans the arXiv-ph, matches with a list of specified authors and compiles 1-page summaries with figures for matched papers.
 
-The code goes through the new specific author lists and compiles a 1 page summary with figures.
+This also contains scripts to compile the 'automated' Wordpress blogposts
 
-This also contains scripts to compile the 'automated' Wordpress blogposts for isimba.dk
+This repository was initially a fork of [arxiv\_on\_deck](https://mfouesneau.github.io/arxiv_on_deck_2/).
 
 
 ## Quick Start
 
-```
-Usage: main.py [options]
+Run from the repository root:
 
-Options:
-  -h, --help            Show this help message and exit
-  -m HL_AUTHORS, --coworker=HL_AUTHORS
-                        List of authors to highlight (co-workers)
-  -i IDENTIFIER, --id=IDENTIFIER
-                        Make postage of a single paper given by its arxiv id
-  -a HL_AUTHORS, --authors=HL_AUTHORS
-                        Highlight specific authors
+```bash
+python3 dailyarxiv.py --help
+python3 dailyarxiv.py
 ```
 
-## Quick set-up
-Clone the repository. You need to edit the following files:
-* `workplaces/{your_workplace}`: In this directory, you need to make a folder named after the institute you want to check for. This `idstr` be `bham`, `mpia`, `sac` or something along those lines.
-* `workplaces/{your_workplace}/coworker.txt`: In this file you need to add the surnames of the coworkers you want to query for.
-* `institutes.py`: In the class, you need to set up your workplace. I have left my institutes in there for inspiration. In `get_institute_dir`, you need to specify the `idstr` used as the name for the `workplaces` directory. In `get_institute_words` specify the keywords that need to be present in a `.tex` file from arXiv. See the file for inspiration.
-* `dailyarxiv.py`: This is where everything is called. You need to create an `if` case for your workplace and change `place` so it runs your workplace as default.
+
+The default workplace is `birmingham`, and the default date is `today`.
+
+```text
+-d, --date DATE          Process papers for a date (dd/mm/yy); defaults to today
+-s, --since DATE         Catch up from a date (dd/mm/yy)
+-i, --identifier ID      Process one arXiv paper, e.g. 2108.11780
+-p, --place PLACE        Workplace key; defaults to birmingham
+-h, --help               Show help
+```
+
+Examples:
+
+```bash
+python3 dailyarxiv.py
+python3 dailyarxiv.py --identifier 2108.11780
+python3 dailyarxiv.py --date 15/12/26
+python3 dailyarxiv.py --since 01/12/26 --place birmingham
+```
+
+## Setup
+
+1. Install the Python packages listed in `requirements.txt` in your environment.
+2. Install the system packages listed in `apt.txt` on a Debian/Ubuntu-based system. These include LaTeX tools used to compile the summaries. The installed TeX packages may need adjustment if papers or templates require additional packages.
+3. Configure the workplace in `institutes.py` and create its coworker list under the corresponding `workplaces` directory.
+4. Add one coworker surname per line to the relevant file, for example `workplaces/{workplace_alias}/coworker.txt`.
+5. Run the script from the repository root so its templates and workplace files can be found.
+
+The institute configuration also defines words used to identify papers associated with that workplace. Update those words in `institutes.py` when adding or changing a workplace.
+
+
+## Repository layout
+
+- `dailyarxiv.py`: command-line entry point; selects the workplace and starts the workflow.
+- `paperpatrol.py`: finds matching papers, processes their sources, and generates PDF summaries.
+- `app.py`: shared arXiv, parsing, author-matching, and document-generation functionality.
+- `arxivposts.py`: creates HTML blog-post text for a single arXiv paper; used by the optional blog workflow.
+- `institutes.py`: workplace aliases, directories, and institute-matching keywords.
+- `requirements.txt`: Python package dependencies.
+- `apt.txt`: system package dependencies, including LaTeX dependencies.
+- `templates/`: LaTeX template files used to create summaries.
+- `workplaces/`: workplace-specific coworker lists and configuration data.
+- `toprint/`: generated PDF summaries.
+- `tmp/`: temporary files used during source processing and compilation.
+
+Generated directories such as `tmp/` and `toprint/` may be created by the workflow and should not be treated as source code.
+- `tmp/`: working directory with downloaded/generated LaTeX files
+- `toprint/`: destination for the final one-page summaries
+
+
+## Processing overview
+
+1. Retrieve arXiv papers for the selected date, date range, or identifier.
+2. Read paper metadata and filter against the configured coworker list.
+3. Retrieve source files when available and inspect them for figures and captions.
+4. Select figures marked with the Arxiver tag, for example `%@arxiver{fig1.pdf,fig4.png,fig15.eps}`, or select figures referenced in the paper text.
+5. Fill the summary template and compile a PDF. If source files are unavailable, the workflow can produce a summary from the paper metadata alone.
+
 
 ## What is different from the Arxiver?
 If you don't know the ArXiver, check it there: http://arxiver.moonhats.com/
